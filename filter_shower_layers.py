@@ -1,3 +1,4 @@
+# Code created by Marina
 """
 Build a reduced-layer h5 file by keeping only a subset of calorimeter layer
 datasets (+ energy + truth_kinematics) from an existing flat shower h5

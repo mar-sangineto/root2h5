@@ -1,14 +1,5 @@
+# Code created by Marina
 """
-Faster replacement for join_simulations.py.
-
-Same batch discovery/grouping logic as the original, but:
-  - each eta/phi group is independent, so groups run concurrently (ProcessPoolExecutor,
-    --workers matching the HTCondor request_cpus) instead of one after another
-  - calls Process_Extract.py (vectorized histogramming, inline crop, no aggregate pass)
-    instead of Process_Showers_Multifiles.py + Convert_to_shower_data.py
-  - --mode picks whether to also keep the full-grid Master_ESD.h5 for analysis, or just
-    the final training h5
-
 Usage:
     python join_simulations_faster.py --output_dir /eos/user/m/msangine/data/lorenzetti/h5/joined_faster
     python join_simulations_faster.py --output_dir /tmp/join_test --limit 2 --mode train+master
@@ -23,14 +14,28 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from run_pipeline import find_esd_dir
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_BASE_DIR = "/eos/user/m/msangine/data/lorenzetti"
 # uproot/awkward (needed by Process_Extract.py) live here, not in .venv
 DEFAULT_PYTHON = "/eos/user/m/msangine/data/venv/bin/python3"
 
 STATUS_KEYS = ("eta_min", "eta_max", "phi_min", "phi_max", "energy_min", "energy_max")
+
+
+def find_esd_dir(root_dir):
+    """Finds the step_N folder under root_dir that actually contains .root files.
+
+    ESD .root files live in step_2 for every production sampled so far; step_3/step_4 are
+    consistently empty (leftover from an earlier stage-numbering scheme). Prefer step_2, but
+    fall back to step_3/step_4 if a batch ever deviates from that.
+    """
+    root_dir = Path(root_dir)
+    for step in ("step_2", "step_3", "step_4"):
+        candidate = root_dir / step
+        if candidate.is_dir() and any(candidate.glob("*.root")):
+            return candidate
+    # Nothing found yet (e.g. dir doesn't exist) -- default to step_2, the observed norm.
+    return root_dir / "step_2"
 
 
 def parse_status(status_path):

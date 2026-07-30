@@ -1,3 +1,5 @@
+# Code created by Ricardo César and Marina Sangineto
+
 import argparse
 import glob
 import json
@@ -11,17 +13,6 @@ import numpy as np
 import uproot
 
 ####################################################################
-# Faster replacement for Process_Showers_Multifiles.py + Convert_to_shower_data.py.
-#
-# Same physics/geometry (LAYER_CONFIGS, get_bins, crop_around_truth) and same ROI event
-# filter as the original pipeline, but:
-#   - bin edges are computed once, not per event/per layer
-#   - per-layer histograms are vectorized across a whole uproot chunk (np.bincount) instead
-#     of one np.histogram2d call per event per layer
-#   - cropping happens inline, in the same pass, so no intermediate chunk files and no
-#     separate Master_ESD copy/aggregate step are needed for the common case
-#   - compression is "lzf" (cheap) instead of gzip level 4
-#
 # Usage:
 #   python Process_Extract.py --input_dir batch1/step_2 batch2/step_2 --step 2000 \
 #       --output_dir . --mode train            # only the final training h5
