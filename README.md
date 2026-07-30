@@ -1,8 +1,6 @@
 Code developed by Ricardo César and Marina Sangineto
 
-========================================================================
-                            PIPELINE README
-========================================================================
+------------------------------------------------------------------------
 
 This repo converts Lorenzetti calorimeter simulation output (ROOT) into
 flat HDF5 datasets ready for ML training. It covers the full path from raw
@@ -200,4 +198,3 @@ Python environment (Python 3.8+ recommended):
 
   *Note: Standard modules (os, subprocess, shutil, pathlib, json, 
    argparse, glob, re) are native to Python and require no installation.
-========================================================================
