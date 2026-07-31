@@ -428,12 +428,19 @@ def main():
         json.dump({LAYER_MAPPING[l]: list(layer_crop_shapes[l]) for l in TRAIN_LAYERS}, jf, indent=4)
     print(f"Detector geometry config written to: {config_json_path}")
 
+    # Write under a .tmp name and only rename to the final name on success, so a
+    # concurrent reader (or a second run against the same output) never sees a
+    # half-written or truncated file at the real path, and a failed/killed run
+    # never leaves a corrupt file sitting at the real path either.
     train_path = os.path.join(args.output_dir, args.train_h5)
-    train_writer = TrainWriter(train_path, layer_crop_shapes)
+    train_tmp_path = train_path + '.tmp'
+    train_writer = TrainWriter(train_tmp_path, layer_crop_shapes)
     master_writer = None
+    master_path = master_tmp_path = None
     if args.mode == 'train+master':
         master_path = os.path.join(args.output_dir, args.master_h5)
-        master_writer = MasterWriter(master_path, layer_bins)
+        master_tmp_path = master_path + '.tmp'
+        master_writer = MasterWriter(master_tmp_path, layer_bins)
 
     current_start = 0
     total_kept = 0
@@ -451,6 +458,10 @@ def main():
         train_writer.close()
         if master_writer is not None:
             master_writer.close()
+
+    os.replace(train_tmp_path, train_path)
+    if master_tmp_path is not None:
+        os.replace(master_tmp_path, master_path)
 
     print(f"\nDone. {total_kept} events written to {train_path}"
           + (f" and {args.master_h5}" if args.mode == 'train+master' else ''))

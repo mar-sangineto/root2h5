@@ -15,6 +15,8 @@ Usage:
         --output test_fixed45kElectron_L7.h5 --layers L7
 """
 import argparse
+import os
+
 import h5py
 
 # L3/L4 are plan section 5.2's Option A/B. L7 is every layer with any occupancy at all
@@ -51,7 +53,11 @@ def filter_shower_layers(input_h5, output_h5, keep_layers):
 
         dropped = [k for k in f_in.keys() if k not in keep_layers and k not in NON_LAYER_KEYS]
 
-        with h5py.File(output_h5, 'w') as f_out:
+        # Write under a .tmp name and only rename to the final name on success, so a
+        # concurrent reader (or a second run against the same output) never sees a
+        # half-written or truncated file at the real path.
+        output_tmp = output_h5 + '.tmp'
+        with h5py.File(output_tmp, 'w') as f_out:
             for key in list(keep_layers) + list(NON_LAYER_KEYS):
                 f_in.copy(f_in[key], f_out, name=key)
 
@@ -59,11 +65,13 @@ def filter_shower_layers(input_h5, output_h5, keep_layers):
         # (uppercase < lowercase in HDF5/h5py key order) -- downstream code that reads
         # list(f.keys())[:n_layers] relies on this. Fail loudly instead of writing a
         # silently-misordered file.
-        with h5py.File(output_h5, 'r') as f_check:
+        with h5py.File(output_tmp, 'r') as f_check:
             out_keys = list(f_check.keys())
             assert out_keys[:len(keep_layers)] == sorted(keep_layers), (
                 f"Kept layers are not alphabetically first in {output_h5}: {out_keys}"
             )
+
+        os.replace(output_tmp, output_h5)
 
     print(f"{input_h5} -> {output_h5}")
     print(f"  events: {n_events}")

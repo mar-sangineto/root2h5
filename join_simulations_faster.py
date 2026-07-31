@@ -97,16 +97,22 @@ def classify(batches, point_decimals=3):
 
 
 def split_train_test(final_h5, output_dir, tag, train_frac=0.8):
+    # Write under .tmp names and only rename to the final names on success, so a
+    # concurrent reader never sees a half-written or truncated file at the real path.
+    train_path = output_dir / f"train_{tag}.h5"
+    test_path = output_dir / f"test_{tag}.h5"
+    train_tmp = train_path.with_suffix(train_path.suffix + ".tmp")
+    test_tmp = test_path.with_suffix(test_path.suffix + ".tmp")
     with h5py.File(final_h5, "r") as f:
         n = f["energy"].shape[0]
         n_train = int(n * train_frac)
         keys = list(f.keys())
-        train_path = output_dir / f"train_{tag}.h5"
-        test_path = output_dir / f"test_{tag}.h5"
-        with h5py.File(train_path, "w") as f_train, h5py.File(test_path, "w") as f_test:
+        with h5py.File(train_tmp, "w") as f_train, h5py.File(test_tmp, "w") as f_test:
             for key in keys:
                 f_train.create_dataset(key, data=f[key][:n_train])
                 f_test.create_dataset(key, data=f[key][n_train:])
+    train_tmp.rename(train_path)
+    test_tmp.rename(test_path)
     print(f"[{tag}] train/test split: {n_train}/{n - n_train} events -> "
           f"{train_path.name}, {test_path.name}")
 
