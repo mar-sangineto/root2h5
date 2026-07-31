@@ -37,6 +37,12 @@ def resolve_layers(layers_arg):
     return [name.strip() for name in layers_arg.split(',') if name.strip()]
 
 
+def with_event_count(path, n_events):
+    """Stamps the actual event count into a filename ('foo.h5' -> 'foo_12345events.h5')."""
+    base, ext = os.path.splitext(path)
+    return f"{base}_{n_events}events{ext}"
+
+
 def filter_shower_layers(input_h5, output_h5, keep_layers):
     with h5py.File(input_h5, 'r') as f_in:
         missing = [layer for layer in keep_layers if layer not in f_in]
@@ -71,6 +77,7 @@ def filter_shower_layers(input_h5, output_h5, keep_layers):
                 f"Kept layers are not alphabetically first in {output_h5}: {out_keys}"
             )
 
+        output_h5 = with_event_count(output_h5, n_events)
         os.replace(output_tmp, output_h5)
 
     print(f"{input_h5} -> {output_h5}")

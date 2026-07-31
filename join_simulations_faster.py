@@ -96,6 +96,11 @@ def classify(batches, point_decimals=3):
     return groups
 
 
+def with_event_count(path, n_events):
+    """Stamps the actual event count into a filename ('foo.h5' -> 'foo_12345events.h5')."""
+    return path.with_name(f"{path.stem}_{n_events}events{path.suffix}")
+
+
 def split_train_test(final_h5, output_dir, tag, train_frac=0.8):
     # Write under .tmp names and only rename to the final names on success, so a
     # concurrent reader never sees a half-written or truncated file at the real path.
@@ -111,6 +116,8 @@ def split_train_test(final_h5, output_dir, tag, train_frac=0.8):
             for key in keys:
                 f_train.create_dataset(key, data=f[key][:n_train])
                 f_test.create_dataset(key, data=f[key][n_train:])
+    train_path = with_event_count(train_path, n_train)
+    test_path = with_event_count(test_path, n - n_train)
     train_tmp.rename(train_path)
     test_tmp.rename(test_path)
     print(f"[{tag}] train/test split: {n_train}/{n - n_train} events -> "
@@ -147,19 +154,26 @@ def run_group(tag, batches, output_dir, step_size, python_exe, mode):
         check=True,
     )
 
-    final_h5 = work_dir / "Shower_data_Electron.h5"
-    if not final_h5.exists():
-        raise FileNotFoundError(f"Expected {final_h5} was not produced for group '{tag}'")
+    # Process_Extract.py now stamps its own event count into the output filename
+    # (e.g. 'Shower_data_Electron_12345events.h5'), so glob for it and carry that same
+    # '_<N>events' suffix over to the tagged name, instead of assuming a bare default name.
+    final_candidates = sorted(work_dir.glob("Shower_data_Electron*.h5"))
+    if not final_candidates:
+        raise FileNotFoundError(f"Expected a Shower_data_Electron*.h5 was not produced for group '{tag}' in {work_dir}")
+    final_h5 = final_candidates[0]
+    count_suffix = final_h5.stem[len("Shower_data_Electron"):]  # e.g. '_12345events'
 
     config_json = work_dir / "detector_geometry_config.json"
-    master_h5 = work_dir / "Master_ESD.h5"
+    master_candidates = sorted(work_dir.glob("Master_ESD*.h5"))
+    master_h5 = master_candidates[0] if master_candidates else None
 
-    tagged_final = output_dir / f"Shower_data_{tag}.h5"
+    tagged_final = output_dir / f"Shower_data_{tag}{count_suffix}.h5"
     final_h5.rename(tagged_final)
     if config_json.exists():
         config_json.rename(output_dir / f"detector_geometry_config_{tag}.json")
-    if master_h5.exists():
-        master_h5.rename(output_dir / f"Master_ESD_{tag}.h5")
+    if master_h5 is not None:
+        master_count_suffix = master_h5.stem[len("Master_ESD"):]
+        master_h5.rename(output_dir / f"Master_ESD_{tag}{master_count_suffix}.h5")
     work_dir.rmdir()
 
     split_train_test(tagged_final, output_dir, tag)

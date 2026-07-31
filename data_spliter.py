@@ -4,12 +4,18 @@ import h5py
 import numpy as np
 
 # Set your file paths
-input_file = '/eos/user/m/msangine/data/lorenzetti/h5/fixed_HitElectron_L3.h5'
-train_file = '/eos/user/m/msangine/data/lorenzetti/h5/train_fixed_HitElectron_L3.h5'
-test_file = '/eos/user/m/msangine/data/lorenzetti/h5/test_fixed_HitElectron_L3.h5'
+input_file = '/eos/user/m/msangine/data/lorenzetti/h5/fixed_HitElectron_L3_50to100.h5'
+train_file = '/eos/user/m/msangine/data/lorenzetti/h5/train_fixed_HitElectron_L3_50to100.h5'
+test_file = '/eos/user/m/msangine/data/lorenzetti/h5/test_fixed_HitElectron_L3_50to100.h5'
 
 # Standard split: 80% train, 20% test
 train_ratio = 0.8
+
+def with_event_count(path, n_events):
+    """Stamps the actual event count into a filename ('foo.h5' -> 'foo_12345events.h5')."""
+    base, ext = os.path.splitext(path)
+    return f"{base}_{n_events}events{ext}"
+
 
 # Write under .tmp names and only rename to the final names on success, so a
 # concurrent reader never sees a half-written or truncated file at the real path.
@@ -36,6 +42,8 @@ with h5py.File(input_file, 'r') as f_in:
             f_train.create_dataset(key, data=data[:train_size], compression="gzip")
             f_test.create_dataset(key, data=data[train_size:], compression="gzip")
 
+train_file = with_event_count(train_file, train_size)
+test_file = with_event_count(test_file, num_events - train_size)
 os.replace(train_tmp, train_file)
 os.replace(test_tmp, test_file)
 

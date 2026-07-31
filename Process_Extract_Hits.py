@@ -167,6 +167,14 @@ def natural_sort_key(s):
     return [int(text) if text.isdigit() else text.lower() for text in re.split('([0-9]+)', s)]
 
 
+def with_event_count(path, n_events):
+    """Stamps the actual event count into a filename ('foo.h5' -> 'foo_12345events.h5'),
+    since that count isn't known until the run finishes and otherwise has to be tracked
+    by hand across every downstream file this pipeline produces."""
+    base, ext = os.path.splitext(path)
+    return f"{base}_{n_events}events{ext}"
+
+
 def _bin_and_validate(x, edges):
     """np.digitize against the interior edges only, so the result is always in [0, n_bins-1]
     and matches np.histogram2d's convention (last bin closed on both ends). Validity (whether
@@ -466,12 +474,14 @@ def main():
         if master_writer is not None:
             master_writer.close()
 
+    train_path = with_event_count(train_path, total_kept)
     os.replace(train_tmp_path, train_path)
     if master_tmp_path is not None:
+        master_path = with_event_count(master_path, total_kept)
         os.replace(master_tmp_path, master_path)
 
     print(f"\nDone. {total_kept} events written to {train_path}"
-          + (f" and {args.master_h5}" if args.mode == 'train+master' else ''))
+          + (f" and {master_path}" if args.mode == 'train+master' else ''))
 
 
 if __name__ == '__main__':
