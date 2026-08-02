@@ -183,7 +183,40 @@ layer datasets (plus `energy` and `truth_kinematics`):
     relies on `list(f.keys())[:n_layers]`), and fails loudly if not.
 
 
-6. PACKAGE REQUIREMENTS
+6. DATASET-SIZE STUDY (subsample_dataset.py / merge_unique_datasets.py)
+------------------------------------------------------------------------
+Together these build a ladder of dataset sizes from the same underlying events, for
+studying the influence of training-set size on model quality.
+
+* `subsample_dataset.py`: draws smaller, reproducible subsamples from an existing flat
+  shower h5 (a `train_*`/`test_*` file, or any file with `energy`/`truth_kinematics`/
+  layer datasets). Sampling is seeded (`--seed`, default 42) and *nested* -- every event
+  kept at size N is also kept at any larger size M in the same run -- so growing N never
+  swaps out events, and differences in downstream training are attributable to the added
+  data rather than to a different sample. Use `--stratify_bins` to keep each subsample's
+  truth-energy distribution close to the full file's (quantile-stratified nested
+  sampling); default is 1 bin (plain nested shuffle).
+
+      python subsample_dataset.py --input train_full_detector.h5 \
+          --output_dir subsamples --sizes 1000 5000 20000 100000 --stratify_bins 10
+
+  Writes `<input_basename>_n<size>.h5` per requested size, plus a `source_index` dataset
+  recording the original event indices kept, for provenance.
+
+* `merge_unique_datasets.py`: checks whether the events in one or more candidate h5
+  files are actually new relative to an existing base dataset, using the same
+  layer-energy-sum signature as `join_simulations_faster.py`'s uniqueness check.
+  Duplicate events (already in the base, or repeated across `--new_files`) are dropped;
+  if any unique events remain, writes base + unique-new as a bigger dataset -- useful for
+  growing the top of the size ladder from freshly processed batches without accidentally
+  re-adding events from overlapping simulation runs.
+
+      python merge_unique_datasets.py --base train_full_detector.h5 \
+          --new_files train_batch2.h5 train_batch3.h5 \
+          --output train_full_detector_grown.h5
+
+
+7. PACKAGE REQUIREMENTS
 ------------------------------------------------------------------------
 Ensure you have the following third-party libraries installed in your 
 Python environment (Python 3.8+ recommended):
