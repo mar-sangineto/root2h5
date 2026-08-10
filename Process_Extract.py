@@ -129,14 +129,15 @@ def crop_shape(eta_edges, phi_edges, window_size=CROP_WINDOW_SIZE):
     return th, tw
 
 
-def crop_around_truth(img, eta_bins, phi_bins, truth_eta, truth_phi, target_shape):
-    """Crops the image centering on the truth particle's (eta, phi). Ported from
-    Convert_to_shower_data.py, with target_shape passed in (precomputed) instead of
-    recomputed per call."""
+def crop_origin(eta_bins, phi_bins, truth_eta, truth_phi, target_shape, img_shape):
+    """Top-left (y_start, x_start) of the truth-centered crop window in the full-grid
+    layer image. Split out of crop_around_truth so the exact same placement rule can be
+    reused to map cropped pixels back to absolute (eta, phi) -- e.g. to undo the crop
+    when converting a model's predicted shower image back into cell-like coordinates."""
     eta_idx = int(np.digitize(truth_eta, eta_bins) - 1)
     phi_idx = int(np.digitize(truth_phi, phi_bins) - 1)
 
-    img_h, img_w = img.shape
+    img_h, img_w = img_shape
     eta_idx = max(0, min(img_h - 1, eta_idx))
     phi_idx = max(0, min(img_w - 1, phi_idx))
 
@@ -150,7 +151,16 @@ def crop_around_truth(img, eta_bins, phi_bins, truth_eta, truth_phi, target_shap
     if y_end == img_h: y_start = max(0, img_h - th)
     if x_end == img_w: x_start = max(0, img_w - tw)
 
-    crop = img[y_start:y_end, x_start:x_end]
+    return y_start, x_start
+
+
+def crop_around_truth(img, eta_bins, phi_bins, truth_eta, truth_phi, target_shape):
+    """Crops the image centering on the truth particle's (eta, phi). Ported from
+    Convert_to_shower_data.py, with target_shape passed in (precomputed) instead of
+    recomputed per call."""
+    y_start, x_start = crop_origin(eta_bins, phi_bins, truth_eta, truth_phi, target_shape, img.shape)
+    th, tw = target_shape
+    crop = img[y_start:y_start + th, x_start:x_start + tw]
 
     final_img = np.zeros(target_shape, dtype=np.float32)
     ch, cw = crop.shape

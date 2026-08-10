@@ -4,13 +4,16 @@ Code developed by Ricardo César and Marina Sangineto
 
 This repo converts Lorenzetti calorimeter simulation output (ROOT) into
 flat HDF5 datasets ready for ML training. It covers the full path from raw
-ESD files to a trained-model-ready file:
+ESD files to a trained-model-ready file, and back:
 
   - `Process_Extract.py`      -> extracts + crops one production into HDF5
   - `join_simulations_faster.py` -> joins many productions/batches at once,
                                      splitting each into train/test
   - `filter_shower_layers.py` -> trims a joined file down to a chosen subset
                                   of calorimeter layers (e.g. EM-only)
+  - `Convert_Shape_to_ESD.py` -> takes a vit4hep shape model's predicted
+                                  showers (Shower_data_Electron.h5 layout) and
+                                  writes them back out as an ESD-like ROOT file
 
 It was built against the single-electron Lorenzetti production defined in
 mc25_13TeV.SingleElectron.py:
@@ -183,7 +186,39 @@ layer datasets (plus `energy` and `truth_kinematics`):
     relies on `list(f.keys())[:n_layers]`), and fails loudly if not.
 
 
-6. PACKAGE REQUIREMENTS
+6. CONVERTING MODEL PREDICTIONS BACK TO AN ESD (Convert_Shape_to_ESD.py)
+------------------------------------------------------------------------
+`Convert_Shape_to_ESD.py` inverts `Process_Extract.py`: given a vit4hep shape
+model's predicted showers -- an h5 file in the same layout as
+`Shower_data_Electron.h5` (`energy`, `truth_kinematics`, one dataset per
+predicted layer) -- it places each cropped layer image back onto the real
+detector eta/phi grid and writes the result as an ESD-like ROOT file, using
+the same tree/branch names Process_Extract.py reads
+(`CaloCellContainer_Cells.e/.eta/.phi`, `CaloDetDescriptorContainer_Cells.sampling`,
+`TruthParticleContainer_Particles.*`). The output is a drop-in ESD: it can be
+fed straight back into `Process_Extract.py`.
+
+    python Convert_Shape_to_ESD.py --input model_predictions.h5 \
+        --output Predicted_ESD.root
+
+    # drop pixels with |energy| at or below a noise floor:
+    python Convert_Shape_to_ESD.py --input model_predictions.h5 \
+        --output Predicted_ESD.root --min_energy 1.0
+
+  - Reuses `Process_Extract.py`'s detector geometry (`get_bins`, `crop_shape`)
+    and crop-placement rule (`crop_origin`) so the un-cropping lands each
+    pixel on the same absolute (eta, phi) cell it was cropped from.
+  - Validates that each input layer's image shape matches the geometry-derived
+    crop shape for that layer before converting.
+  - Accepts any subset of layer datasets present in the input (e.g. a file
+    already reduced by `filter_shower_layers.py`) -- missing layers simply
+    contribute no cells.
+  - Rebuilds a single truth particle's momentum (`px, py, pz`) per event from
+    `(energy, eta, phi)` assuming a massless particle, since
+    `Shower_data_Electron.h5` does not store momentum components.
+
+
+7. PACKAGE REQUIREMENTS
 ------------------------------------------------------------------------
 Ensure you have the following third-party libraries installed in your 
 Python environment (Python 3.8+ recommended):
